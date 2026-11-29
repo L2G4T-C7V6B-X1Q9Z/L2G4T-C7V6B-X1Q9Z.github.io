@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fretboard sound test</title>
+<style>
+  :root { --bg:#16171a; --card:#202226; --line:#33363c; --text:#e6e6e6; --dim:#9a9ca1; --red:#e5383b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.45 -apple-system, "Segoe UI", system-ui, sans-serif; padding:18px 16px 60px; }
+  h1 { font-size:21px; margin:4px 0 6px; font-weight:650; }
+  .sub { color:var(--dim); margin:0 0 16px; font-size:15px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin:0 0 12px; }
+  .step { color:var(--red); font-weight:650; font-size:14px; letter-spacing:.04em; text-transform:uppercase; margin-bottom:4px; }
+  .say { font-size:17px; margin:0 0 10px; }
+  button { font:inherit; border-radius:11px; border:1px solid var(--line); background:#2b2e33; color:var(--text); min-height:48px; padding:0 16px; margin:4px 6px 4px 0; }
+  button.play { background:var(--red); border-color:var(--red); color:#fff; font-weight:650; min-width:150px; }
+  button.yes.on { background:#3a5f3f; border-color:#4f8a56; }
+  button.no.on { background:#6a2e30; border-color:var(--red); }
+  button:disabled { opacity:.35; }
+  .row { display:flex; flex-wrap:wrap; align-items:center; }
+  .status { font-size:14px; color:var(--dim); }
+  .ok { color:#7fd18a; } .bad { color:#ff7a7c; }
+  .done { border-color:var(--red); }
+  textarea { width:100%; height:140px; background:#111214; color:var(--dim); border:1px solid var(--line); border-radius:10px; font:12px/1.4 ui-monospace, Menlo, monospace; }
+</style>
+</head>
+<body>
+<h1>Sound + save test</h1>
+<p class="sub">Two minutes. Tap each red button, then say whether you heard a guitar pluck. Your answers save by themselves.</p>
+
+<div class="card" id="saveCard">
+  <div class="step">Saving</div>
+  <div class="say" id="saveLine">Checking...</div>
+  <div class="status" id="saveDetail"></div>
+</div>
+
+<div class="card">
+  <div class="step">Step 1</div>
+  <p class="say">Turn <b>Silent mode ON</b> (side switch showing orange, or Silent in Control Center). Volume up. No earbuds.</p>
+</div>
+
+<div class="card" data-test="t1">
+  <div class="step">Test 1 (silent ON)</div>
+  <div class="row"><button class="play" data-play="t1">Play test 1</button></div>
+  <div class="row"><span class="status">Heard a pluck?</span> <button class="yes" data-ans="t1:yes" disabled>Yes</button><button class="no" data-ans="t1:no" disabled>No</button></div>
+</div>
+<div class="card" data-test="t2">
+  <div class="step">Test 2 (silent ON)</div>
+  <div class="row"><button class="play" data-play="t2">Play test 2</button></div>
+  <div class="row"><span class="status">Heard a pluck?</span> <button class="yes" data-ans="t2:yes" disabled>Yes</button><button class="no" data-ans="t2:no" disabled>No</button></div>
+</div>
+<div class="card" data-test="t3">
+  <div class="step">Test 3 (silent ON)</div>
+  <div class="row"><button class="play" data-play="t3">Play test 3</button></div>
+  <div class="row"><span class="status">Heard a pluck?</span> <button class="yes" data-ans="t3:yes" disabled>Yes</button><button class="no" data-ans="t3:no" disabled>No</button></div>
+</div>
+<div class="card" data-test="t4">
+  <div class="step">Test 4 (silent ON)</div>
+  <div class="row"><button class="play" data-play="t4">Play test 4</button></div>
+  <div class="row"><span class="status">Heard a pluck?</span> <button class="yes" data-ans="t4:yes" disabled>Yes</button><button class="no" data-ans="t4:no" disabled>No</button></div>
+</div>
+
+<div class="card">
+  <div class="step">Step 2</div>
+  <p class="say">Now turn <b>Silent mode OFF</b>.</p>
+</div>
+<div class="card" data-test="t5">
+  <div class="step">Test 5 (silent OFF)</div>
+  <div class="row"><button class="play" data-play="t5">Play test 5</button></div>
+  <div class="row"><span class="status">Heard a pluck?</span> <button class="yes" data-ans="t5:yes" disabled>Yes</button><button class="no" data-ans="t5:no" disabled>No</button></div>
+</div>
+
+<div class="card">
+  <div class="step">Step 3</div>
+  <p class="say">Close this page all the way, then open the link again. The <b>Saving</b> box at the top should say <b>visit 2</b>.</p>
+</div>
+
+<div class="card">
+  <div class="step">Step 4: send your results</div>
+  <p class="say" id="summary">Results: none yet</p>
+  <p class="status">Tap Copy results and paste it into the chat (or just type the line above).</p>
+  <textarea id="dump" readonly></textarea>
+  <div class="row"><button id="copyBtn">Copy results</button><span class="status" id="copyStatus"></span></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var COL = "fretprobe";
+  var LS_KEY = "fretprobe-v1";
+  var results = { v: 1, loads: 0, ua: navigator.userAgent, hasAudioSession: ("audioSession" in navigator), tests: {}, events: [], storage: {} };
+  var db = null, docRef = null, docExists = false, canSync = false;
+  var ctx = null;
+
+  function $(id) { return document.getElementById(id); }
+  function now() { return new Date().toISOString(); }
+  function logEvent(kind, detail) {
+    results.events.push({ t: now(), kind: kind, detail: String(detail).slice(0, 300) });
+    if (results.events.length > 60) results.events.shift();
+    refreshDump();
+  }
+  function summaryLine() {
+    var parts = ["t1", "t2", "t3", "t4", "t5"].map(function (id, i) {
+      var t = results.tests[id];
+      return (i + 1) + (t && typeof t.heard === "boolean" ? (t.heard ? " Y" : " N") : " -");
+    });
+    return "Results: " + parts.join(", ") + " | visit " + results.loads + (results.hasAudioSession ? " | session" : " | no session");
+  }
+  function refreshDump() {
+    $("dump").value = summaryLine() + "\nFRETPROBE " + JSON.stringify(results);
+    var el = $("summary");
+    if (el) el.textContent = summaryLine();
+  }
+
+  document.addEventListener("securitypolicyviolation", function (e) {
+    logEvent("csp", (e.violatedDirective || "") + " " + (e.blockedURI || ""));
+  });
+  window.addEventListener("error", function (e) { logEvent("error", e.message); });
+
+  /* ---------- storage ---------- */
+  function lsRead() { try { return JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch (e) { logEvent("ls-read", e); return null; } }
+  function lsWrite() { try { localStorage.setItem(LS_KEY, JSON.stringify(results)); results.storage.lsOk = true; } catch (e) { results.storage.lsOk = false; logEvent("ls-write", e); } }
+
+  function save() {
+    lsWrite();
+    refreshDump();
+    if (!canSync || !docRef) return;
+    var payload = JSON.parse(JSON.stringify(results));
+    payload.savedAt = now();
+    var op = docExists ? docRef.update(payload) : docRef.set(payload);
+    op.then(function () { docExists = true; results.storage.dbWriteOk = true; })
+      .catch(function (e) { results.storage.dbWriteOk = false; logEvent("db-write", e && (e.code || e.message || e)); setSaveLine(); });
+  }
+
+  function setSaveLine() {
+    var s = results.storage, line, cls;
+    if (s.db === "connected") {
+      line = "Saving to your Claude account works. This is visit " + results.loads + ".";
+      cls = "ok";
+      if (results.loads >= 2) line += " It remembered your last visit.";
+    } else if (s.db === "none") {
+      line = s.lsOk === false ? "Saving on this phone FAILED. Visit " + results.loads + "." : "Saving on this phone works. This is visit " + results.loads + ".";
+      cls = s.lsOk === false ? "bad" : "ok";
+      if (results.loads >= 2 && s.lsOk !== false) line += " It remembered your last visit.";
+    } else {
+      line = "Claude storage failed: " + (s.dbError || "unknown") + ". Visit " + results.loads + " on this phone only.";
+      cls = "bad";
+    }
+    $("saveLine").innerHTML = '<span class="' + cls + '">' + line + "</span>";
+    $("saveDetail").textContent = "account copy: visit " + (s.dbLoads || 0) + " | phone copy: visit " + (s.lsLoads || 0) + (s.dbWriteOk === false ? " | last account write FAILED" : "");
+  }
+
+  function connect() {
+    var local = lsRead();
+    results.storage.lsLoads = (local && local.loads) || 0;
+    if (local && local.tests) results.tests = local.tests;
+    if (!window.claude || typeof window.claude.use !== "function") {
+      results.storage.db = "none";
+      results.loads = results.storage.lsLoads + 1;
+      results.storage.lsLoads = results.loads;
+      save(); setSaveLine(); restoreButtons();
+      return;
+    }
+    Promise.all([window.claude.use("db"), window.claude.use("user")]).then(function (res) {
+      db = res[0];
+      var user = res[1];
+      if (!db || !user) throw { code: "no-db-or-user" };
+      return user.id().then(function (uid) {
+        if (!uid) throw { code: "no-uid" };
+        results.uid = String(uid).slice(0, 8) + "...";
+        docRef = db.doc(COL + "/" + uid);
+        return docRef.get().then(function (snap) {
+          docExists = !!snap.exists;
+          var data = docExists ? snap.data() : null;
+          results.storage.dbLoads = (data && data.loads) || 0;
+          if (data && data.tests) results.tests = data.tests;
+          results.loads = Math.max(results.storage.dbLoads, results.storage.lsLoads) + 1;
+          results.storage.dbLoads = results.loads;
+          results.storage.lsLoads = results.loads;
+          results.storage.db = "connected";
+          canSync = true;
+          save(); setSaveLine(); restoreButtons();
+        });
+      });
+    }).catch(function (e) {
+      results.storage.db = "error";
+      results.storage.dbError = (e && (e.code || e.message)) || String(e);
+      results.loads = results.storage.lsLoads + 1;
+      results.storage.lsLoads = results.loads;
+      logEvent("db-connect", results.storage.dbError);
+      save(); setSaveLine(); restoreButtons();
+    });
+  }
+
+  /* ---------- sound ---------- */
+  function pluckBuffer(sr, freq, seconds) {
+    var len = Math.floor(sr * seconds);
+    var out = new Float32Array(len);
+    var n = Math.max(2, Math.round(sr / freq - 0.5));
+    var ring = new Float32Array(n);
+    var seed = 7;
+    function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff * 2 - 1; }
+    for (var i = 0; i < n; i++) ring[i] = rnd();
+    for (var pass = 0; pass < 2; pass++) {
+      var prev = ring[n - 1];
+      for (var j = 0; j < n; j++) { var cur = ring[j]; ring[j] = 0.5 * (cur + prev); prev = cur; }
+    }
+    var idx = 0, fadeStart = len - Math.floor(sr * 0.3);
+    for (var k = 0; k < len; k++) {
+      var a = ring[idx], b = ring[(idx + 1) % n];
+      var v = 0.997 * 0.5 * (a + b);
+      ring[idx] = v;
+      out[k] = a * 0.6 * (k > fadeStart ? (len - k) / (len - fadeStart) : 1);
+      idx = (idx + 1) % n;
+    }
+    return out;
+  }
+
+  function wavBytes(samples, sr) {
+    var n = samples.length, buf = new ArrayBuffer(44 + n * 2), dv = new DataView(buf);
+    function str(o, s) { for (var i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); }
+    str(0, "RIFF"); dv.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt ");
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, sr, true); dv.setUint32(28, sr * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+    str(36, "data"); dv.setUint32(40, n * 2, true);
+    for (var i = 0; i < n; i++) { var s = Math.max(-1, Math.min(1, samples[i])); dv.setInt16(44 + i * 2, s * 0x7fff, true); }
+    return new Uint8Array(buf);
+  }
+
+  function silentDataUri() {
+    var bytes = wavBytes(new Float32Array(8000), 16000), bin = "";
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return "data:audio/wav;base64," + btoa(bin);
+  }
+
+  function newContext() {
+    if (ctx) { try { ctx.close(); } catch (e) {} }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC();
+    ctx.onstatechange = function () { logEvent("ctx-state", ctx.state); };
+    return ctx;
+  }
+
+  function webAudioPluck(freq) {
+    var c = ctx;
+    var p = c.state === "suspended" ? c.resume() : Promise.resolve();
+    var src = c.createBufferSource();
+    var data = pluckBuffer(c.sampleRate, freq, 2.0);
+    var ab = c.createBuffer(1, data.length, c.sampleRate);
+    ab.copyToChannel ? ab.copyToChannel(data, 0) : ab.getChannelData(0).set(data);
+    src.buffer = ab;
+    src.connect(c.destination);
+    src.start();
+    return p;
+  }
+
+  var silentEl = null;
+  function startSilentLoop() {
+    if (silentEl) return Promise.resolve();
+    silentEl = document.createElement("audio");
+    silentEl.setAttribute("playsinline", "");
+    silentEl.loop = true;
+    silentEl.src = silentDataUri();
+    var r = silentEl.play();
+    return (r && r.then) ? r : Promise.resolve();
+  }
+
+  function blobPluck() {
+    var sr = 44100, url = URL.createObjectURL(new Blob([wavBytes(pluckBuffer(sr, 293.66, 2.0), sr)], { type: "audio/wav" }));
+    var el = new Audio();
+    el.setAttribute("playsinline", "");
+    el.src = url;
+    var r = el.play();
+    return (r && r.then) ? r : Promise.resolve();
+  }
+
+  function snapshot(id, extra) {
+    var t = results.tests[id] || {};
+    t.played = now();
+    t.ctxState = ctx ? ctx.state : "none";
+    t.sampleRate = ctx ? ctx.sampleRate : null;
+    t.sessionType = (navigator.audioSession && navigator.audioSession.type) || null;
+    if (extra) t.note = extra;
+    results.tests[id] = t;
+  }
+
+  function play(id) {
+    var p;
+    try {
+      if (id === "t1") { newContext(); p = webAudioPluck(220); }
+      else if (id === "t2") {
+        if (navigator.audioSession) { try { navigator.audioSession.type = "playback"; } catch (e) { logEvent("session-set", e); } }
+        newContext(); p = webAudioPluck(246.94);
+      }
+      else if (id === "t3") {
+        if (navigator.audioSession) { try { navigator.audioSession.type = "playback"; } catch (e) {} }
+        if (!ctx) newContext();
+        p = startSilentLoop().then(function () { return webAudioPluck(261.63); });
+      }
+      else if (id === "t4") { p = blobPluck(); }
+      else if (id === "t5") { if (!ctx) newContext(); p = webAudioPluck(329.63); }
+    } catch (e) { logEvent("play-" + id, e); p = Promise.reject(e); }
+    Promise.resolve(p).then(function () { snapshot(id); save(); })
+      .catch(function (e) { snapshot(id, "play error: " + (e && (e.name || e.message) || e)); logEvent("play-" + id, e && (e.name || e.message) || e); save(); });
+    enableAnswers(id);
+  }
+
+  function enableAnswers(id) {
+    var bs = document.querySelectorAll('[data-ans^="' + id + ':"]');
+    for (var i = 0; i < bs.length; i++) bs[i].disabled = false;
+  }
+
+  function answer(id, val) {
+    var t = results.tests[id] || {};
+    t.heard = (val === "yes");
+    t.answeredAt = now();
+    results.tests[id] = t;
+    markButtons(id);
+    save();
+  }
+
+  function markButtons(id) {
+    var t = results.tests[id];
+    var y = document.querySelector('[data-ans="' + id + ':yes"]'), n = document.querySelector('[data-ans="' + id + ':no"]');
+    y.classList.toggle("on", !!(t && t.heard === true));
+    n.classList.toggle("on", !!(t && t.heard === false));
+    if (t && typeof t.heard === "boolean") { y.disabled = false; n.disabled = false; document.querySelector('[data-test="' + id + '"]').classList.add("done"); }
+  }
+
+  function restoreButtons() { ["t1", "t2", "t3", "t4", "t5"].forEach(function (id) { if (results.tests[id]) markButtons(id); }); }
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.play) play(b.dataset.play);
+    else if (b.dataset.ans) { var parts = b.dataset.ans.split(":"); answer(parts[0], parts[1]); }
+  });
+
+  $("copyBtn").addEventListener("click", function () {
+    var txt = $("dump").value;
+    var done = function (ok) { $("copyStatus").textContent = ok ? " Copied." : " Copy blocked: press and hold the box, Select All, Copy."; };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () { results.storage.clipboard = "ok"; done(true); }, function (e) { results.storage.clipboard = "blocked"; logEvent("clipboard", e); done(false); });
+    } else { $("dump").select(); done(false); }
+  });
+
+  document.addEventListener("visibilitychange", function () { logEvent("visibility", document.visibilityState); });
+
+  refreshDump();
+  connect();
+})();
+</script>
+</body>
+</html>
