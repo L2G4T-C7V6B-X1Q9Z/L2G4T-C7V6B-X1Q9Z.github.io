@@ -6,7 +6,7 @@ form{width:min(100%,340px)}label{display:block;font-weight:600;font-size:22px;ma
 input{background:#24262a;color:#fff}button{margin-top:12px;background:#e4e6ea;color:#1b1c1f;font-weight:600;cursor:pointer}button:disabled{opacity:.6}:focus-visible{outline:2px solid #fff;outline-offset:2px}p{min-height:3em;margin:12px 0 0;color:#a4a8b0}</style></head><body>
 <form id="f"><label for="w">Password</label><input id="w" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" autofocus><button id="b">Open</button><p id="m" role="status"></p></form>
 <script>{
-const SALT="1c77b8baa809cef820c47fdd6583f52a",f=document.getElementById('f'),w=document.getElementById('w'),b=document.getElementById('b'),m=document.getElementById('m'),K='rm:'+location.pathname;
+const SALT="e5d66083172cc2a39b25d79f03f78874",f=document.getElementById('f'),w=document.getElementById('w'),b=document.getElementById('b'),m=document.getElementById('m'),K='rm:'+location.pathname;
 const lk=location.hash.slice(1),E=new TextEncoder(),norm=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
 const get=async u=>{const r=await fetch(u);if(!r.ok)throw new Error('net');return new Uint8Array(await r.arrayBuffer())};
 const open_=(k,d)=>crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(0,12)},k,d.slice(12));
